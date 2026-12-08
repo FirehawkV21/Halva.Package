@@ -209,7 +209,6 @@ public static class PackageUtilities
         encryptor = Aes.Create();
         encryptor.KeySize = 256;
         encryptor.Padding = PaddingMode.PKCS7;
-#if NET10_0_OR_GREATER
         byte[] hashCode = SHA512.HashData(Encoding.UTF8.GetBytes(password));
         byte[] hashIV = !string.IsNullOrEmpty(ivKey) && !string.IsNullOrWhiteSpace(ivKey) ? SHA512.HashData(Encoding.UTF8.GetBytes(ivKey)) : SHA512.HashData(hashCode);
 
@@ -228,17 +227,6 @@ public static class PackageUtilities
             hashAlgorithm: HashAlgorithmName.SHA512,
             outputLength: encryptor.BlockSize / 8
         );
-#else
-        byte[] hashCode = SHA512.HashData(Encoding.UTF8.GetBytes(password));
-        byte[] hashIV = !string.IsNullOrEmpty(ivKey) && !string.IsNullOrWhiteSpace(ivKey) ? SHA512.HashData(Encoding.UTF8.GetBytes(ivKey)) : SHA512.HashData(hashCode);
-        Rfc2898DeriveBytes key = new(password, hashCode, 50000, HashAlgorithmName.SHA512);
-        Rfc2898DeriveBytes vectorKey = new(ivKey, hashIV, 50000, HashAlgorithmName.SHA512);
-
-        encryptor.Key = key.GetBytes(encryptor.KeySize / 8);
-        encryptor.IV = vectorKey.GetBytes(encryptor.BlockSize / 8);
-        key.Dispose();
-        vectorKey.Dispose();
-#endif
     }
 
     [SupportedOSPlatform("windows")]
@@ -255,7 +243,6 @@ public static class PackageUtilities
             KeySize = 256,
             Padding = PaddingMode.PKCS7
         };
-#if NET10_0_OR_GREATER
         byte[] hashCode = SHA512.HashData(Encoding.UTF8.GetBytes(password));
         byte[] hashIV = !string.IsNullOrEmpty(ivKey) && !string.IsNullOrWhiteSpace(ivKey) ? SHA512.HashData(Encoding.UTF8.GetBytes(ivKey)) : SHA512.HashData(hashCode);
 
@@ -274,17 +261,6 @@ public static class PackageUtilities
             hashAlgorithm: HashAlgorithmName.SHA512,
             outputLength: encryptor.BlockSize / 8
         );
-#else
-        byte[] hashCode = SHA512.HashData(Encoding.UTF8.GetBytes(password));
-        byte[] hashIV = !string.IsNullOrEmpty(ivKey) && !string.IsNullOrWhiteSpace(ivKey) ? SHA512.HashData(Encoding.UTF8.GetBytes(ivKey)) : SHA512.HashData(hashCode);
-        Rfc2898DeriveBytes key = new(password, hashCode, 50000, HashAlgorithmName.SHA512);
-        Rfc2898DeriveBytes vectorKey = new(ivKey, hashIV, 50000, HashAlgorithmName.SHA512);
-
-        encryptor.Key = key.GetBytes(encryptor.KeySize / 8);
-        encryptor.IV = vectorKey.GetBytes(encryptor.BlockSize / 8);
-        key.Dispose();
-        vectorKey.Dispose();
-#endif
     }
     #endregion
 
