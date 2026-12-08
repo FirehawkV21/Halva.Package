@@ -32,7 +32,7 @@ public class HalvaClassTest
         Cleanup();
         PackageBuilder package = new(destinationArchive);
         package.AddFilesFromAFolder(sourceFolder);
-        await package.CommitAsync(abortToken: TestContext.Current.CancellationToken);
+        await package.CommitAsync(TestContext.Current.CancellationToken);
         PackageUtilities.DecompressPackageToFolder(destinationArchive, destinationFolder);
     }
 
