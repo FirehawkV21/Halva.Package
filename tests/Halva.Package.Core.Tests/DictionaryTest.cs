@@ -1,0 +1,65 @@
+﻿using Halva.Package.Core.Managers;
+using Xunit;
+
+namespace Halva.Package.Core.Tests;
+
+public class DictionaryTest
+{
+    private readonly string sourceFolder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SampleFiles");
+    private readonly string destinationArchive = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SampleFiles6.halva2");
+    private readonly string destinationFolder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SampleFiles6");
+
+    private void Cleanup()
+    {
+        if (File.Exists(destinationArchive)) File.Delete(destinationArchive);
+        if (Directory.Exists(destinationFolder)) Directory.Delete(destinationFolder, true);
+    }
+
+    [Fact]
+    public void ArchiveBuilderTest()
+    {
+        Cleanup();
+        PackageBuilder package = new(destinationArchive);
+        package.AddFilesFromAFolder(sourceFolder);
+        package.Commit(true);
+        PackageUtilities.DecompressPackageToFolder(destinationArchive, destinationFolder);
+    }
+
+    [Fact]
+    public async Task ArchiveBuilderAsyncTest()
+    {
+        Cleanup();
+        PackageBuilder package = new(destinationArchive);
+        package.AddFilesFromAFolder(sourceFolder);
+        await package.CommitAsync(true, TestContext.Current.CancellationToken);
+        PackageUtilities.DecompressPackageToFolder(destinationArchive, destinationFolder);
+    }
+
+    [Fact]
+    public void CanArchiveBuilderExtract()
+    {
+        PackageReader package = new(destinationArchive);
+        package.ExtractFile("TestImage.webp", Path.Combine(destinationFolder, "TestImage.webp"));
+    }
+
+    [Fact]
+    public async Task CanArchiveBuilderExtractAsync()
+    {
+        PackageReader package = new(destinationArchive);
+        await package.ExtractFileAsync("TestImage.webp", Path.Combine(destinationFolder, "TestImage.webp"), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public void CanLibraryCheckForDifferences()
+    {
+        PackageReader package = new(destinationArchive);
+        package.UpdateFromArchive(destinationFolder);
+    }
+
+    [Fact]
+    public async Task CanLibraryCheckForDifferencesAsync()
+    {
+        PackageReader package = new(destinationArchive);
+        await package.UpdateFromArchiveAsync(destinationFolder, TestContext.Current.CancellationToken);
+    }
+}

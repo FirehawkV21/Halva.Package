@@ -1,4 +1,5 @@
-﻿using System.Formats.Tar;
+﻿using System.Collections;
+using System.Formats.Tar;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -97,6 +98,80 @@ public static class PackageUtilities
 
     #region Decompression Packages
 
+    static private ZstandardDictionary LoadDictionary(string dictFilePath, string password = "", string ivKey = "")
+    {
+        if (!File.Exists(dictFilePath))
+        {
+            throw new FileNotFoundException($"The dictionary file '{dictFilePath}' does not exist.");
+        }
+        if (!string.IsNullOrWhiteSpace(password))
+        {
+            using (FileStream fs = new(dictFilePath, FileMode.Open, FileAccess.Read, FileShare.Read, 128 * 1024, FileOptions.SequentialScan))
+            {
+                using (CryptoStream cryptoStream = new(fs, GetEncryptionKey(password, ivKey).CreateDecryptor(), CryptoStreamMode.Read))
+                {
+                    using (MemoryStream ms = new())
+                    {
+                        cryptoStream.CopyTo(ms);
+                        return ZstandardDictionary.Create(ms.ToArray());
+                    }
+                }
+            }
+        }
+        else
+        {
+            byte[] dictBytes = File.ReadAllBytes(dictFilePath);
+            return ZstandardDictionary.Create(dictBytes);
+        }
+    }
+
+    static private async Task<ZstandardDictionary> LoadDictionaryAsync(string dictFilePath, string password = "", string ivKey = "", CancellationToken abortToken = default)
+    {
+        if (!File.Exists(dictFilePath))
+        {
+            throw new FileNotFoundException($"The dictionary file '{dictFilePath}' does not exist.");
+        }
+        if (!string.IsNullOrWhiteSpace(password))
+        {
+            using (FileStream fs = new(dictFilePath, FileMode.Open, FileAccess.Read, FileShare.Read, 128 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan))
+            {
+                using (CryptoStream cryptoStream = new(fs, GetEncryptionKey(password, ivKey).CreateDecryptor(), CryptoStreamMode.Read))
+                {
+                    using (MemoryStream ms = new())
+                    {
+                        await cryptoStream.CopyToAsync(ms, abortToken);
+                        return ZstandardDictionary.Create(ms.ToArray());
+                    }
+                }
+            }
+        }
+        else
+        {
+            byte[] dictBytes = await File.ReadAllBytesAsync(dictFilePath, abortToken);
+            return ZstandardDictionary.Create(dictBytes);
+        }
+    }
+
+    static public ZstandardDictionary? CheckDictionary(in string archivePath, in string password = "", in string ivKey = "")
+    {
+        string dictionary = Path.ChangeExtension(Path.GetFullPath(archivePath), ".hdf");
+        if (File.Exists(dictionary))
+        {
+            return LoadDictionary(dictionary, password, ivKey);
+        }
+        else return null;
+    }
+
+    static public async Task<ZstandardDictionary?> CheckDictionaryAsync(string archivePath, string password = "", string ivKey = "", CancellationToken abortToken = default)
+    {
+        string dictionary = Path.ChangeExtension(Path.GetFullPath(archivePath), ".hdf");
+        if (File.Exists(dictionary))
+        {
+            return await LoadDictionaryAsync(dictionary, password, ivKey, abortToken);
+        }
+        else return null;
+    }
+
     private static void HandleTarExtraction(in ZstandardStream decompressionStream, in string targetFolder)
     {
         TarReader tarReader = new(decompressionStream);
@@ -119,22 +194,44 @@ public static class PackageUtilities
     /// <param name="useZstd">Legacy compatibility flag ignored by the current Zstd-based implementation.</param>
     public static void DecompressPackageToFolder(string packagePath, string targetFolder, string password = "", string ivKey = "", bool useZstd = false)
     {
+        ZstandardDictionary? dictionary = CheckDictionary(packagePath, password, ivKey);
         if (!Directory.Exists(targetFolder)) Directory.CreateDirectory(targetFolder);
         using (FileStream fs = new(packagePath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.SequentialScan))
         {
-            if (!string.IsNullOrEmpty(password) && !string.IsNullOrWhiteSpace(password))
+            if (dictionary != null)
             {
-                using (CryptoStream cryptoStream = new(fs, GetEncryptionKey(password, ivKey).CreateDecryptor(), CryptoStreamMode.Read))
-                using (ZstandardStream decompressionStream = new(cryptoStream, CompressionMode.Decompress))
+                if (!string.IsNullOrEmpty(password) && !string.IsNullOrWhiteSpace(password))
                 {
-                    HandleTarExtraction(decompressionStream, targetFolder);
+                    using (CryptoStream cryptoStream = new(fs, GetEncryptionKey(password, ivKey).CreateDecryptor(), CryptoStreamMode.Read))
+                    using (ZstandardStream decompressionStream = new(cryptoStream, CompressionMode.Decompress, dictionary))
+                    {
+                        HandleTarExtraction(decompressionStream, targetFolder);
+                    }
+                }
+                else
+                {
+                    using (ZstandardStream decompressionStream = new(fs, CompressionMode.Decompress, dictionary))
+                    {
+                        HandleTarExtraction(decompressionStream, targetFolder);
+                    }
                 }
             }
             else
             {
-                using (ZstandardStream decompressionStream = new(fs, CompressionMode.Decompress))
+                if (!string.IsNullOrEmpty(password) && !string.IsNullOrWhiteSpace(password))
                 {
-                    HandleTarExtraction(decompressionStream, targetFolder);
+                    using (CryptoStream cryptoStream = new(fs, GetEncryptionKey(password, ivKey).CreateDecryptor(), CryptoStreamMode.Read))
+                    using (ZstandardStream decompressionStream = new(cryptoStream, CompressionMode.Decompress))
+                    {
+                        HandleTarExtraction(decompressionStream, targetFolder);
+                    }
+                }
+                else
+                {
+                    using (ZstandardStream decompressionStream = new(fs, CompressionMode.Decompress))
+                    {
+                        HandleTarExtraction(decompressionStream, targetFolder);
+                    }
                 }
             }
         }
@@ -161,22 +258,44 @@ public static class PackageUtilities
     /// <param name="abortToken">The cancellation token to abort the operation.</param>
     public static async Task DecompressPackageToFolderAsync(string packagePath, string targetFolder, string password = "", string ivKey = "", CancellationToken abortToken = default)
     {
+        ZstandardDictionary? dictionary = await CheckDictionaryAsync(packagePath, password, ivKey, abortToken);
         if (!Directory.Exists(targetFolder)) Directory.CreateDirectory(targetFolder);
         using (FileStream fs = new(packagePath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan))
         {
-            if (!string.IsNullOrEmpty(password) && !string.IsNullOrWhiteSpace(password))
+            if (dictionary != null)
             {
-                using (CryptoStream cryptoStream = new(fs, GetEncryptionKey(password, ivKey).CreateDecryptor(), CryptoStreamMode.Read))
-                using (ZstandardStream decompressionStream = new(cryptoStream, CompressionMode.Decompress))
+                if (!string.IsNullOrEmpty(password) && !string.IsNullOrWhiteSpace(password))
                 {
-                    await HandleTarExtractionAsync(decompressionStream, targetFolder, abortToken);
+                    using (CryptoStream cryptoStream = new(fs, GetEncryptionKey(password, ivKey).CreateDecryptor(), CryptoStreamMode.Read))
+                    using (ZstandardStream decompressionStream = new(cryptoStream, CompressionMode.Decompress, dictionary))
+                    {
+                        await HandleTarExtractionAsync(decompressionStream, targetFolder, abortToken);
+                    }
+                }
+                else
+                {
+                    using (ZstandardStream decompressionStream = new(fs, CompressionMode.Decompress, dictionary))
+                    {
+                        await HandleTarExtractionAsync(decompressionStream, targetFolder, abortToken);
+                    }
                 }
             }
             else
             {
-                using (ZstandardStream decompressionStream = new(fs, CompressionMode.Decompress))
+                if (!string.IsNullOrEmpty(password) && !string.IsNullOrWhiteSpace(password))
                 {
-                    await HandleTarExtractionAsync(decompressionStream, targetFolder, abortToken);
+                    using (CryptoStream cryptoStream = new(fs, GetEncryptionKey(password, ivKey).CreateDecryptor(), CryptoStreamMode.Read))
+                    using (ZstandardStream decompressionStream = new(cryptoStream, CompressionMode.Decompress))
+                    {
+                        await HandleTarExtractionAsync(decompressionStream, targetFolder, abortToken);
+                    }
+                }
+                else
+                {
+                    using (ZstandardStream decompressionStream = new(fs, CompressionMode.Decompress))
+                    {
+                        await HandleTarExtractionAsync(decompressionStream, targetFolder, abortToken);
+                    }
                 }
             }
         }
