@@ -185,7 +185,6 @@ public sealed class PackageBuilder(string destinationLocation, string password =
 
     int SetQualityLevel(CompressionLevel compressionLevel) => compressionLevel switch
     {
-        CompressionLevel.NoCompression => 0,
         CompressionLevel.Fastest => 1,
         CompressionLevel.Optimal => 3,
         CompressionLevel.SmallestSize => 22,
@@ -200,7 +199,7 @@ public sealed class PackageBuilder(string destinationLocation, string password =
     {
         using (FileStream fs = new(DestinationLocation.ToString(), FileMode.Create, FileAccess.Write, FileShare.None, bufferSize, FileOptions.SequentialScan))
         {
-            if (withDictionary)
+            if (withDictionary && CompressionOption != CompressionLevel.NoCompression)
             {
                 ZstandardCompressionOptions dictSetup = GetCompressionOptions(CompressionOption);
                 if (!string.IsNullOrWhiteSpace(Password))
@@ -256,13 +255,22 @@ public sealed class PackageBuilder(string destinationLocation, string password =
     private ZstandardCompressionOptions GetCompressionOptions(CompressionLevel compressionLevel)
     {
         ZstandardCompressionOptions dictSetup = new();
-        string dictFilePath = Path.GetFileNameWithoutExtension(DestinationLocation.ToString()) + ".hdf";
+        string dictFilePath = Path.ChangeExtension(Path.GetFullPath(DestinationLocation.ToString()), ".hdf");
         dictSetup.Dictionary = GenerateZstdDictionary(dictFilePath, compressionLevel);
         dictSetup.AppendChecksum = true;
         if (!File.Exists(dictFilePath))
         {
             throw new FileNotFoundException($"The dictionary file '{dictFilePath}' does not exist.");
         }
+        return dictSetup;
+    }
+
+    private async Task<ZstandardCompressionOptions> GetCompressionOptionsAsync(CompressionLevel compressionLevel)
+    {
+        ZstandardCompressionOptions dictSetup = new();
+        string dictFilePath = Path.ChangeExtension(Path.GetFullPath(DestinationLocation.ToString()), ".hdf");
+        dictSetup.Dictionary = await GenerateZstdDictionaryAsync(dictFilePath, compressionLevel);
+        dictSetup.AppendChecksum = true;
         return dictSetup;
     }
 
@@ -274,9 +282,9 @@ public sealed class PackageBuilder(string destinationLocation, string password =
     /// <returns>A task that handles the creation of the archive.</returns>
     public async Task CommitAsync(bool withDictionary = false, CancellationToken abortToken = default)
     {
-        if (withDictionary)
+        if (withDictionary && CompressionOption != CompressionLevel.NoCompression)
         {
-            ZstandardCompressionOptions dictSetup = GetCompressionOptions(CompressionOption);
+            ZstandardCompressionOptions dictSetup = await GetCompressionOptionsAsync(CompressionOption);
             using (FileStream fs = new(DestinationLocation.ToString(), FileMode.Create, FileAccess.Write, FileShare.None, bufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan))
                 if (!string.IsNullOrWhiteSpace(Password))
                     using (CryptoStream cryptoStream = new(fs, PackageUtilities.GetEncryptionKey(Password, IvKey).CreateEncryptor(), CryptoStreamMode.Write))
