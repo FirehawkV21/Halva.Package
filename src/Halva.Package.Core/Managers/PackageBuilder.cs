@@ -206,7 +206,7 @@ public sealed class PackageBuilder(string destinationLocation, string password =
         else return null;
     }
 
-    static int SetQualityLevel(CompressionLevel compressionLevel) => compressionLevel switch
+    private static int SetQualityLevel(CompressionLevel compressionLevel) => compressionLevel switch
     {
         CompressionLevel.Fastest => 1,
         CompressionLevel.Optimal => 3,
