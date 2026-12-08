@@ -87,7 +87,7 @@ public sealed class PackageBuilder(string destinationLocation, string password =
 
         int offset = 0;
 
-        foreach (var file in files)
+        foreach ((string Path, int Length) file in files)
         {
             abortToken.ThrowIfCancellationRequested();
             await using FileStream stream = new(file.Path, FileMode.Open, FileAccess.Read, FileShare.Read, 128 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
