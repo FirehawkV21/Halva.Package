@@ -195,6 +195,7 @@ public sealed class PackageBuilder(string destinationLocation, string password =
     /// <summary>
     /// Creates the archive file with the files added to the list.
     /// </summary>
+    /// <param name="withDictionary">Indicates whether to create a dictionary for compression.</param>
     public void Commit(bool withDictionary = false)
     {
         using (FileStream fs = new(DestinationLocation.ToString(), FileMode.Create, FileAccess.Write, FileShare.None, bufferSize, FileOptions.SequentialScan))
@@ -268,6 +269,7 @@ public sealed class PackageBuilder(string destinationLocation, string password =
     /// <summary>
     /// Creates the archive file with the files added to the list asynchronously.
     /// </summary>
+    /// <param name="withDictionary">Indicates whether to create a dictionary for compression.</param>
     /// <param name="abortToken">The cancellation token to abort the task.</param>
     /// <returns>A task that handles the creation of the archive.</returns>
     public async Task CommitAsync(bool withDictionary = false, CancellationToken abortToken = default)
