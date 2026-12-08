@@ -11,8 +11,6 @@ public sealed class PackageReader(string packageLocation, string password = "", 
     public string Password { get; set; } = password;
     public string IvKey { get; set; } = ivKey;
     public string PackageLocation { get; set; } = packageLocation;
-    private string DictionaryFilePath => Path.ChangeExtension(Path.GetFullPath(PackageLocation), ".hdf");
-    private ZstandardDictionary? _dictionary;
 
     /// <summary>
     /// Exrtacts a file from the package to the destination path.
@@ -21,59 +19,29 @@ public sealed class PackageReader(string packageLocation, string password = "", 
     /// <param name="destinationPath">The destination of the file.</param>
     public void ExtractFile(string fileName, string destinationPath)
     {
-        _dictionary = PackageUtilities.CheckDictionary(PackageLocation, Password, IvKey);
         string normalizedDestinationPath = Path.GetFullPath(destinationPath);
         using (FileStream fs = new(PackageLocation, FileMode.Open, FileAccess.Read, FileShare.Read, DefaultBufferSize, FileOptions.SequentialScan))
         {
-            if (_dictionary != null)
+            if (!string.IsNullOrEmpty(Password) && !string.IsNullOrWhiteSpace(Password))
             {
-                if (!string.IsNullOrEmpty(Password) && !string.IsNullOrWhiteSpace(Password))
+                using (CryptoStream cryptoStream = new(fs, PackageUtilities.GetEncryptionKey(Password, IvKey).CreateDecryptor(), CryptoStreamMode.Read))
                 {
-                    using (CryptoStream cryptoStream = new(fs, PackageUtilities.GetEncryptionKey(Password, IvKey).CreateDecryptor(), CryptoStreamMode.Read))
-                    {
-                        using (ZstandardStream decompressionStream = new(cryptoStream, CompressionMode.Decompress, dictionary: _dictionary))
-                        {
-                            using (TarReader tarReader = new(decompressionStream))
-                            {
-                                ExtractFileWorkload(fileName, normalizedDestinationPath, tarReader);
-                            }
-                        }
-                    }
-                }
-                else
-                {
-                    using (ZstandardStream decompressionStream = new(fs, CompressionMode.Decompress, dictionary: _dictionary))
+                    using (ZstandardStream decompressionStream = new(cryptoStream, CompressionMode.Decompress))
                     {
                         using (TarReader tarReader = new(decompressionStream))
                         {
-                            ExtractFileWorkload(fileName, normalizedDestinationPath, tarReader);
+                            PackageReader.ExtractFileWorkload(fileName, normalizedDestinationPath, tarReader);
                         }
                     }
                 }
             }
             else
             {
-                if (!string.IsNullOrEmpty(Password) && !string.IsNullOrWhiteSpace(Password))
+                using (ZstandardStream decompressionStream = new(fs, CompressionMode.Decompress))
                 {
-                    using (CryptoStream cryptoStream = new(fs, PackageUtilities.GetEncryptionKey(Password, IvKey).CreateDecryptor(), CryptoStreamMode.Read))
+                    using (TarReader tarReader = new(decompressionStream))
                     {
-                        using (ZstandardStream decompressionStream = new(cryptoStream, CompressionMode.Decompress))
-                        {
-                            using (TarReader tarReader = new(decompressionStream))
-                            {
-                                ExtractFileWorkload(fileName, normalizedDestinationPath, tarReader);
-                            }
-                        }
-                    }
-                }
-                else
-                {
-                    using (ZstandardStream decompressionStream = new(fs, CompressionMode.Decompress))
-                    {
-                        using (TarReader tarReader = new(decompressionStream))
-                        {
-                            ExtractFileWorkload(fileName, normalizedDestinationPath, tarReader);
-                        }
+                        PackageReader.ExtractFileWorkload(fileName, normalizedDestinationPath, tarReader);
                     }
                 }
             }
@@ -167,59 +135,29 @@ public sealed class PackageReader(string packageLocation, string password = "", 
     /// <param name="abortToken">The cancellation token to abort the operation.</param>
     public async Task ExtractFileAsync(string fileName, string destinationPath, CancellationToken abortToken = default)
     {
-        _dictionary= await PackageUtilities.CheckDictionaryAsync(PackageLocation, Password, IvKey, abortToken);
         string normalizedDestinationPath = Path.GetFullPath(destinationPath);
         using (FileStream fs = new(PackageLocation, FileMode.Open, FileAccess.Read, FileShare.Read, DefaultBufferSize, FileOptions.SequentialScan | FileOptions.Asynchronous))
         {
-            if (_dictionary != null)
+            if (!string.IsNullOrEmpty(Password) && !string.IsNullOrWhiteSpace(Password))
             {
-                if (!string.IsNullOrEmpty(Password) && !string.IsNullOrWhiteSpace(Password))
+                using (CryptoStream cryptoStream = new(fs, PackageUtilities.GetEncryptionKey(Password, IvKey).CreateDecryptor(), CryptoStreamMode.Read))
                 {
-                    using (CryptoStream cryptoStream = new(fs, PackageUtilities.GetEncryptionKey(Password, IvKey).CreateDecryptor(), CryptoStreamMode.Read))
-                    {
-                        using (ZstandardStream decompressionStream = new(cryptoStream, CompressionMode.Decompress, dictionary: _dictionary))
-                        {
-                            using (TarReader tarReader = new(decompressionStream))
-                            {
-                                await ExtractFileWorkloadAsync(fileName, normalizedDestinationPath, tarReader, abortToken);
-                            }
-                        }
-                    }
-                }
-                else
-                {
-                    using (ZstandardStream decompressionStream = new(fs, CompressionMode.Decompress, dictionary: _dictionary))
+                    using (ZstandardStream decompressionStream = new(cryptoStream, CompressionMode.Decompress))
                     {
                         using (TarReader tarReader = new(decompressionStream))
                         {
-                            await ExtractFileWorkloadAsync(fileName, normalizedDestinationPath, tarReader, abortToken);
+                            await PackageReader.ExtractFileWorkloadAsync(fileName, normalizedDestinationPath, tarReader, abortToken);
                         }
                     }
                 }
             }
             else
             {
-                if (!string.IsNullOrEmpty(Password) && !string.IsNullOrWhiteSpace(Password))
+                using (ZstandardStream decompressionStream = new(fs, CompressionMode.Decompress))
                 {
-                    using (CryptoStream cryptoStream = new(fs, PackageUtilities.GetEncryptionKey(Password, IvKey).CreateDecryptor(), CryptoStreamMode.Read))
+                    using (TarReader tarReader = new(decompressionStream))
                     {
-                        using (ZstandardStream decompressionStream = new(cryptoStream, CompressionMode.Decompress))
-                        {
-                            using (TarReader tarReader = new(decompressionStream))
-                            {
-                                await ExtractFileWorkloadAsync(fileName, normalizedDestinationPath, tarReader, abortToken);
-                            }
-                        }
-                    }
-                }
-                else
-                {
-                    using (ZstandardStream decompressionStream = new(fs, CompressionMode.Decompress))
-                    {
-                        using (TarReader tarReader = new(decompressionStream))
-                        {
-                            await ExtractFileWorkloadAsync(fileName, normalizedDestinationPath, tarReader, abortToken);
-                        }
+                        await PackageReader.ExtractFileWorkloadAsync(fileName, normalizedDestinationPath, tarReader, abortToken);
                     }
                 }
             }
@@ -250,63 +188,52 @@ public sealed class PackageReader(string packageLocation, string password = "", 
     /// <param name="TargetFolder">The folder that has the files that you want to update.</param>
     public void UpdateFromArchive(in string TargetFolder)
     {
-        _dictionary = PackageUtilities.CheckDictionary(PackageLocation, Password, IvKey);
         string normalizedTargetFolder = Path.GetFullPath(TargetFolder);
         using (FileStream fs = new(PackageLocation, FileMode.Open, FileAccess.Read, FileShare.Read, DefaultBufferSize, FileOptions.SequentialScan))
         {
-            if (_dictionary != null)
+#if NET11_0_OR_GREATER
+            if (!string.IsNullOrEmpty(Password) && !string.IsNullOrWhiteSpace(Password))
             {
-                if (!string.IsNullOrEmpty(Password) && !string.IsNullOrWhiteSpace(Password))
+                using (CryptoStream cryptoStream = new(fs, PackageUtilities.GetEncryptionKey(Password, IvKey).CreateDecryptor(), CryptoStreamMode.Read))
                 {
-                    using (CryptoStream cryptoStream = new(fs, PackageUtilities.GetEncryptionKey(Password, IvKey).CreateDecryptor(), CryptoStreamMode.Read))
-                    {
-                        using (ZstandardStream decompressionStream = new(cryptoStream, CompressionMode.Decompress, dictionary: _dictionary))
-                        {
-                            using (TarReader tarReader = new(decompressionStream))
-                            {
-                                UpdateWorkload(in tarReader, in normalizedTargetFolder);
-                            }
-                        }
-                    }
-                }
-                else
-                {
-                    using (ZstandardStream decompressionStream = new(fs, CompressionMode.Decompress, dictionary: _dictionary))
+                    using (ZstandardStream decompressionStream = new(cryptoStream, CompressionMode.Decompress))
                     {
                         using (TarReader tarReader = new(decompressionStream))
                         {
-                            UpdateWorkload(in tarReader, in normalizedTargetFolder);
+                            PackageReader.UpdateWorkload(in tarReader, in normalizedTargetFolder);
                         }
                     }
                 }
             }
             else
-            {
-                if (!string.IsNullOrEmpty(Password) && !string.IsNullOrWhiteSpace(Password))
+                using (ZstandardStream decompressionStream = new(fs, CompressionMode.Decompress))
                 {
-                    using (CryptoStream cryptoStream = new(fs, PackageUtilities.GetEncryptionKey(Password, IvKey).CreateDecryptor(), CryptoStreamMode.Read))
+                    using (TarReader tarReader = new(decompressionStream))
                     {
-                        using (ZstandardStream decompressionStream = new(cryptoStream, CompressionMode.Decompress))
-                        {
-                            using (TarReader tarReader = new(decompressionStream))
-                            {
-                                UpdateWorkload(in tarReader, in normalizedTargetFolder);
-                            }
-                        }
+                        PackageReader.UpdateWorkload(in tarReader, in normalizedTargetFolder);
                     }
                 }
-                else
+#else
+            if (!string.IsNullOrEmpty(Password) && !string.IsNullOrWhiteSpace(Password))
+                using (CryptoStream cryptoStream = new(fs, PackageUtilities.GetEncryptionKey(Password, IvKey).CreateDecryptor(), CryptoStreamMode.Read))
                 {
-                    using (ZstandardStream decompressionStream = new(fs, CompressionMode.Decompress))
+                    using (BrotliStream decompressionStream = new(cryptoStream, CompressionMode.Decompress))
                     {
                         using (TarReader tarReader = new(decompressionStream))
                         {
-                            UpdateWorkload(in tarReader, in normalizedTargetFolder);
+                            PackageReader.UpdateWorkload(in tarReader, in normalizedTargetFolder);
                         }
                     }
                 }
-
-            }
+            else
+                using (BrotliStream decompressionStream = new(fs, CompressionMode.Decompress))
+                {
+                    using (TarReader tarReader = new(decompressionStream))
+                    {
+                        PackageReader.UpdateWorkload(in tarReader, in normalizedTargetFolder);
+                    }
+                }
+#endif
         }
 
     }
@@ -364,62 +291,30 @@ public sealed class PackageReader(string packageLocation, string password = "", 
     /// <param name="TargetFolder">The folder that has the files that you want to update by using file metadata. </param>
     public void FastUpdateFromArchive(string TargetFolder)
     {
-        _dictionary = PackageUtilities.CheckDictionary(PackageLocation, Password, IvKey);
         string normalizedTargetFolder = Path.GetFullPath(TargetFolder);
         using (FileStream fs = new(PackageLocation, FileMode.Open, FileAccess.Read, FileShare.Read, DefaultBufferSize, FileOptions.SequentialScan))
         {
-            if (_dictionary != null)
+            if (!string.IsNullOrEmpty(Password) && !string.IsNullOrWhiteSpace(Password))
             {
-                if (!string.IsNullOrEmpty(Password) && !string.IsNullOrWhiteSpace(Password))
+                using (CryptoStream cryptoStream = new(fs, PackageUtilities.GetEncryptionKey(Password, IvKey).CreateDecryptor(), CryptoStreamMode.Read))
                 {
-                    using (CryptoStream cryptoStream = new(fs, PackageUtilities.GetEncryptionKey(Password, IvKey).CreateDecryptor(), CryptoStreamMode.Read))
-                    {
-                        using (ZstandardStream decompressionStream = new(cryptoStream, CompressionMode.Decompress, dictionary: _dictionary))
-                        {
-                            using (TarReader tarReader = new(decompressionStream))
-                            {
-                                FastUpdateWorkload(in tarReader, in normalizedTargetFolder);
-                            }
-                        }
-                    }
-                }
-                else
-                {
-                    using (ZstandardStream decompressionStream = new(fs, CompressionMode.Decompress, dictionary: _dictionary))
+                    using (ZstandardStream decompressionStream = new(cryptoStream, CompressionMode.Decompress))
                     {
                         using (TarReader tarReader = new(decompressionStream))
                         {
-                            FastUpdateWorkload(in tarReader, in normalizedTargetFolder);
+                            PackageReader.FastUpdateWorkload(in tarReader, in normalizedTargetFolder);
                         }
                     }
                 }
             }
             else
-            {
-                if (!string.IsNullOrEmpty(Password) && !string.IsNullOrWhiteSpace(Password))
+                using (ZstandardStream decompressionStream = new(fs, CompressionMode.Decompress))
                 {
-                    using (CryptoStream cryptoStream = new(fs, PackageUtilities.GetEncryptionKey(Password, IvKey).CreateDecryptor(), CryptoStreamMode.Read))
+                    using (TarReader tarReader = new(decompressionStream))
                     {
-                        using (ZstandardStream decompressionStream = new(cryptoStream, CompressionMode.Decompress))
-                        {
-                            using (TarReader tarReader = new(decompressionStream))
-                            {
-                                FastUpdateWorkload(in tarReader, in normalizedTargetFolder);
-                            }
-                        }
+                        PackageReader.FastUpdateWorkload(in tarReader, in normalizedTargetFolder);
                     }
                 }
-                else
-                {
-                    using (ZstandardStream decompressionStream = new(fs, CompressionMode.Decompress))
-                    {
-                        using (TarReader tarReader = new(decompressionStream))
-                        {
-                            FastUpdateWorkload(in tarReader, in normalizedTargetFolder);
-                        }
-                    }
-                }
-            }
         }
     }
 
@@ -460,60 +355,29 @@ public sealed class PackageReader(string packageLocation, string password = "", 
     /// <param name="abortToken">The cancellation token to abort the operation.</param>
     public async Task UpdateFromArchiveAsync(string TargetFolder, CancellationToken abortToken = default)
     {
-        _dictionary = await PackageUtilities.CheckDictionaryAsync(PackageLocation, Password, IvKey, abortToken);
         string normalizedTargetFolder = Path.GetFullPath(TargetFolder);
         using (FileStream fs = new(PackageLocation, FileMode.Open, FileAccess.Read, FileShare.Read, DefaultBufferSize, FileOptions.SequentialScan | FileOptions.Asynchronous))
-            if (_dictionary != null)
+            if (!string.IsNullOrEmpty(Password) && !string.IsNullOrWhiteSpace(Password))
             {
-                if (!string.IsNullOrEmpty(Password) && !string.IsNullOrWhiteSpace(Password))
+                using (CryptoStream cryptoStream = new(fs, PackageUtilities.GetEncryptionKey(Password, IvKey).CreateDecryptor(), CryptoStreamMode.Read))
                 {
-                    using (CryptoStream cryptoStream = new(fs, PackageUtilities.GetEncryptionKey(Password, IvKey).CreateDecryptor(), CryptoStreamMode.Read))
-                    {
-                        using (ZstandardStream decompressionStream = new(cryptoStream, CompressionMode.Decompress, dictionary: _dictionary))
-                        {
-                            using (TarReader tarReader = new(decompressionStream))
-                            {
-                                await UpdateWorkloadAsync(tarReader, normalizedTargetFolder, abortToken);
-                            }
-                        }
-                    }
-
-                }
-                else
-                {
-                    using (ZstandardStream decompressionStream = new(fs, CompressionMode.Decompress, dictionary: _dictionary))
+                    using (ZstandardStream decompressionStream = new(cryptoStream, CompressionMode.Decompress))
                     {
                         using (TarReader tarReader = new(decompressionStream))
                         {
-                            await UpdateWorkloadAsync(tarReader, normalizedTargetFolder, abortToken);
+                            await PackageReader.UpdateWorkloadAsync(tarReader, normalizedTargetFolder, abortToken);
                         }
                     }
                 }
+
             }
             else
             {
-                if (!string.IsNullOrEmpty(Password) && !string.IsNullOrWhiteSpace(Password))
+                using (ZstandardStream decompressionStream = new(fs, CompressionMode.Decompress))
                 {
-                    using (CryptoStream cryptoStream = new(fs, PackageUtilities.GetEncryptionKey(Password, IvKey).CreateDecryptor(), CryptoStreamMode.Read))
+                    using (TarReader tarReader = new(decompressionStream))
                     {
-                        using (ZstandardStream decompressionStream = new(cryptoStream, CompressionMode.Decompress))
-                        {
-                            using (TarReader tarReader = new(decompressionStream))
-                            {
-                                await UpdateWorkloadAsync(tarReader, normalizedTargetFolder, abortToken);
-                            }
-                        }
-                    }
-
-                }
-                else
-                {
-                    using (ZstandardStream decompressionStream = new(fs, CompressionMode.Decompress))
-                    {
-                        using (TarReader tarReader = new(decompressionStream))
-                        {
-                            await UpdateWorkloadAsync(tarReader, normalizedTargetFolder, abortToken);
-                        }
+                        await PackageReader.UpdateWorkloadAsync(tarReader, normalizedTargetFolder, abortToken);
                     }
                 }
             }
@@ -570,61 +434,27 @@ public sealed class PackageReader(string packageLocation, string password = "", 
     /// <param name="abortToken">The cancellation token to abort the operation.</param>
     public async Task FastUpdateFromArchiveAsync(string TargetFolder, CancellationToken abortToken = default)
     {
-        _dictionary = await PackageUtilities.CheckDictionaryAsync(PackageLocation, Password, IvKey, abortToken);
         string normalizedTargetFolder = Path.GetFullPath(TargetFolder);
         using (FileStream fs = new(PackageLocation, FileMode.Open, FileAccess.Read, FileShare.Read, DefaultBufferSize, FileOptions.SequentialScan | FileOptions.Asynchronous))
-            if (_dictionary != null)
-            {
-                if (!string.IsNullOrEmpty(Password) && !string.IsNullOrWhiteSpace(Password))
+            if (!string.IsNullOrEmpty(Password) && !string.IsNullOrWhiteSpace(Password))
+                using (CryptoStream cryptoStream = new(fs, PackageUtilities.GetEncryptionKey(Password, IvKey).CreateDecryptor(), CryptoStreamMode.Read))
                 {
-                    using (CryptoStream cryptoStream = new(fs, PackageUtilities.GetEncryptionKey(Password, IvKey).CreateDecryptor(), CryptoStreamMode.Read))
-                    {
-                        using (ZstandardStream decompressionStream = new(cryptoStream, CompressionMode.Decompress, dictionary: _dictionary))
-                        {
-                            using (TarReader tarReader = new(decompressionStream))
-                            {
-                                await FastUpdateWorkloadAsync(tarReader, normalizedTargetFolder, abortToken);
-                            }
-                        }
-                    }
-                }
-                else
-                {
-                    using (ZstandardStream decompressionStream = new(fs, CompressionMode.Decompress, dictionary: _dictionary))
+                    using (ZstandardStream decompressionStream = new(cryptoStream, CompressionMode.Decompress))
                     {
                         using (TarReader tarReader = new(decompressionStream))
                         {
-                            await FastUpdateWorkloadAsync(tarReader, normalizedTargetFolder, abortToken);
+                            await PackageReader.FastUpdateWorkloadAsync(tarReader, normalizedTargetFolder, abortToken);
                         }
                     }
                 }
-            }
             else
-            {
-                if (!string.IsNullOrEmpty(Password) && !string.IsNullOrWhiteSpace(Password))
+                using (ZstandardStream decompressionStream = new(fs, CompressionMode.Decompress))
                 {
-                    using (CryptoStream cryptoStream = new(fs, PackageUtilities.GetEncryptionKey(Password, IvKey).CreateDecryptor(), CryptoStreamMode.Read))
+                    using (TarReader tarReader = new(decompressionStream))
                     {
-                        using (ZstandardStream decompressionStream = new(cryptoStream, CompressionMode.Decompress))
-                        {
-                            using (TarReader tarReader = new(decompressionStream))
-                            {
-                                await FastUpdateWorkloadAsync(tarReader, normalizedTargetFolder, abortToken);
-                            }
-                        }
+                        await PackageReader.FastUpdateWorkloadAsync(tarReader, normalizedTargetFolder, abortToken);
                     }
                 }
-                else
-                {
-                    using (ZstandardStream decompressionStream = new(fs, CompressionMode.Decompress))
-                    {
-                        using (TarReader tarReader = new(decompressionStream))
-                        {
-                            await FastUpdateWorkloadAsync(tarReader, normalizedTargetFolder, abortToken);
-                        }
-                    }
-                }
-            }
     }
 
     private static async Task FastUpdateWorkloadAsync(TarReader tarReader, string TargetFolder, CancellationToken abortToken = default)
