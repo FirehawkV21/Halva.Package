@@ -21,11 +21,11 @@ public sealed class PackageReader(string packageLocation, string password = "", 
     /// <param name="destinationPath">The destination of the file.</param>
     public void ExtractFile(string fileName, string destinationPath)
     {
-        bool isDictionaryAvailable = CheckDictionary();
+        _dictionary = PackageUtilities.CheckDictionary(PackageLocation, Password, IvKey);
         string normalizedDestinationPath = Path.GetFullPath(destinationPath);
         using (FileStream fs = new(PackageLocation, FileMode.Open, FileAccess.Read, FileShare.Read, DefaultBufferSize, FileOptions.SequentialScan))
         {
-            if (isDictionaryAvailable)
+            if (_dictionary != null)
             {
                 if (!string.IsNullOrEmpty(Password) && !string.IsNullOrWhiteSpace(Password))
                 {
@@ -78,88 +78,6 @@ public sealed class PackageReader(string packageLocation, string password = "", 
                 }
             }
         }
-    }
-
-    private ZstandardDictionary LoadDictionary(string dictFilePath)
-    {
-        if (!File.Exists(dictFilePath))
-        {
-            throw new FileNotFoundException($"The dictionary file '{dictFilePath}' does not exist.");
-        }
-        if (!string.IsNullOrWhiteSpace(Password))
-        {
-            using (FileStream fs = new(dictFilePath, FileMode.Open, FileAccess.Read, FileShare.Read, DefaultBufferSize, FileOptions.SequentialScan))
-            {
-                using (CryptoStream cryptoStream = new(fs, PackageUtilities.GetEncryptionKey(Password, IvKey).CreateDecryptor(), CryptoStreamMode.Read))
-                {
-                    using (MemoryStream ms = new())
-                    {
-                        cryptoStream.CopyTo(ms);
-                        return ZstandardDictionary.Create(ms.ToArray());
-                    }
-                }
-            }
-        }
-        else
-        {
-            byte[] dictBytes = File.ReadAllBytes(dictFilePath);
-            return ZstandardDictionary.Create(dictBytes);
-        }
-    }
-
-    private async Task<ZstandardDictionary> LoadDictionaryAsync(string dictFilePath, CancellationToken abortToken = default)
-    {
-        if (!File.Exists(dictFilePath))
-        {
-            throw new FileNotFoundException($"The dictionary file '{dictFilePath}' does not exist.");
-        }
-        if (!string.IsNullOrWhiteSpace(Password))
-        {
-            using (FileStream fs = new(dictFilePath, FileMode.Open, FileAccess.Read, FileShare.Read, DefaultBufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan))
-            {
-                using (CryptoStream cryptoStream = new(fs, PackageUtilities.GetEncryptionKey(Password, IvKey).CreateDecryptor(), CryptoStreamMode.Read))
-                {
-                    using (MemoryStream ms = new())
-                    {
-                        await cryptoStream.CopyToAsync(ms, abortToken);
-                        return ZstandardDictionary.Create(ms.ToArray());
-                    }
-                }
-            }
-        }
-        else
-        {
-            byte[] dictBytes = await File.ReadAllBytesAsync(dictFilePath, abortToken);
-            return ZstandardDictionary.Create(dictBytes);
-        }
-    }
-
-    private bool CheckDictionary()
-    {
-        if (File.Exists(DictionaryFilePath) && _dictionary == null)
-        {
-            _dictionary = LoadDictionary(DictionaryFilePath);
-            return true;
-        }
-        else if (File.Exists(DictionaryFilePath) && _dictionary != null)
-        {
-            return true;
-        }
-        else return false;
-    }
-
-    private async Task<bool> CheckDictionaryAsync(CancellationToken abortToken = default)
-    {
-        if (File.Exists(DictionaryFilePath) && _dictionary == null)
-        {
-            _dictionary = await LoadDictionaryAsync(DictionaryFilePath, abortToken);
-            return true;
-        }
-        else if (File.Exists(DictionaryFilePath) && _dictionary != null)
-        {
-            return true;
-        }
-        else return false;
     }
 
     private static Hash CalcHash(in string filePath)
@@ -249,11 +167,11 @@ public sealed class PackageReader(string packageLocation, string password = "", 
     /// <param name="abortToken">The cancellation token to abort the operation.</param>
     public async Task ExtractFileAsync(string fileName, string destinationPath, CancellationToken abortToken = default)
     {
-        bool isDictionaryAvailable = await CheckDictionaryAsync(abortToken);
+        _dictionary= await PackageUtilities.CheckDictionaryAsync(PackageLocation, Password, IvKey, abortToken);
         string normalizedDestinationPath = Path.GetFullPath(destinationPath);
         using (FileStream fs = new(PackageLocation, FileMode.Open, FileAccess.Read, FileShare.Read, DefaultBufferSize, FileOptions.SequentialScan | FileOptions.Asynchronous))
         {
-            if (isDictionaryAvailable)
+            if (_dictionary != null)
             {
                 if (!string.IsNullOrEmpty(Password) && !string.IsNullOrWhiteSpace(Password))
                 {
@@ -332,11 +250,11 @@ public sealed class PackageReader(string packageLocation, string password = "", 
     /// <param name="TargetFolder">The folder that has the files that you want to update.</param>
     public void UpdateFromArchive(in string TargetFolder)
     {
-        bool isDictionaryAvailable = CheckDictionary();
+        _dictionary = PackageUtilities.CheckDictionary(PackageLocation, Password, IvKey);
         string normalizedTargetFolder = Path.GetFullPath(TargetFolder);
         using (FileStream fs = new(PackageLocation, FileMode.Open, FileAccess.Read, FileShare.Read, DefaultBufferSize, FileOptions.SequentialScan))
         {
-            if (isDictionaryAvailable)
+            if (_dictionary != null)
             {
                 if (!string.IsNullOrEmpty(Password) && !string.IsNullOrWhiteSpace(Password))
                 {
@@ -446,11 +364,11 @@ public sealed class PackageReader(string packageLocation, string password = "", 
     /// <param name="TargetFolder">The folder that has the files that you want to update by using file metadata. </param>
     public void FastUpdateFromArchive(string TargetFolder)
     {
-        bool isDictionaryAvailable = CheckDictionary();
+        _dictionary = PackageUtilities.CheckDictionary(PackageLocation, Password, IvKey);
         string normalizedTargetFolder = Path.GetFullPath(TargetFolder);
         using (FileStream fs = new(PackageLocation, FileMode.Open, FileAccess.Read, FileShare.Read, DefaultBufferSize, FileOptions.SequentialScan))
         {
-            if (isDictionaryAvailable)
+            if (_dictionary != null)
             {
                 if (!string.IsNullOrEmpty(Password) && !string.IsNullOrWhiteSpace(Password))
                 {
@@ -542,10 +460,10 @@ public sealed class PackageReader(string packageLocation, string password = "", 
     /// <param name="abortToken">The cancellation token to abort the operation.</param>
     public async Task UpdateFromArchiveAsync(string TargetFolder, CancellationToken abortToken = default)
     {
-        bool isDictionaryAvailable = await CheckDictionaryAsync(abortToken);
+        _dictionary = await PackageUtilities.CheckDictionaryAsync(PackageLocation, Password, IvKey, abortToken);
         string normalizedTargetFolder = Path.GetFullPath(TargetFolder);
         using (FileStream fs = new(PackageLocation, FileMode.Open, FileAccess.Read, FileShare.Read, DefaultBufferSize, FileOptions.SequentialScan | FileOptions.Asynchronous))
-            if (isDictionaryAvailable)
+            if (_dictionary != null)
             {
                 if (!string.IsNullOrEmpty(Password) && !string.IsNullOrWhiteSpace(Password))
                 {
@@ -652,10 +570,10 @@ public sealed class PackageReader(string packageLocation, string password = "", 
     /// <param name="abortToken">The cancellation token to abort the operation.</param>
     public async Task FastUpdateFromArchiveAsync(string TargetFolder, CancellationToken abortToken = default)
     {
-        bool isDictionaryAvailable = await CheckDictionaryAsync(abortToken);
+        _dictionary = await PackageUtilities.CheckDictionaryAsync(PackageLocation, Password, IvKey, abortToken);
         string normalizedTargetFolder = Path.GetFullPath(TargetFolder);
         using (FileStream fs = new(PackageLocation, FileMode.Open, FileAccess.Read, FileShare.Read, DefaultBufferSize, FileOptions.SequentialScan | FileOptions.Asynchronous))
-            if (isDictionaryAvailable)
+            if (_dictionary != null)
             {
                 if (!string.IsNullOrEmpty(Password) && !string.IsNullOrWhiteSpace(Password))
                 {

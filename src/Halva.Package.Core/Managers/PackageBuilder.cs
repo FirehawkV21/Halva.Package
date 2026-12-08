@@ -62,7 +62,7 @@ public sealed class PackageBuilder(string destinationLocation, string password =
 
     private const int MaxTrainingData = 16 * 1024 * 1024;
     private const int MaxSampleSize = 1024 * 1024;
-    private const int MaxDictionarySize = 112 * 1024;
+    private const int MaxDictionarySize = 5242880;
 
     private async Task<byte[]?> GenerateZstdDictionaryAsync(CancellationToken abortToken = default)
     {
@@ -208,9 +208,9 @@ public sealed class PackageBuilder(string destinationLocation, string password =
 
     private static int SetQualityLevel(CompressionLevel compressionLevel) => compressionLevel switch
     {
-        CompressionLevel.Fastest => 1,
-        CompressionLevel.Optimal => 3,
-        CompressionLevel.SmallestSize => 22,
+        CompressionLevel.Fastest => 20,
+        CompressionLevel.Optimal => 80,
+        CompressionLevel.SmallestSize => 100,
         _ => throw new ArgumentOutOfRangeException(nameof(compressionLevel), $"Not expected compression level value: {compressionLevel}"),
     };
 
