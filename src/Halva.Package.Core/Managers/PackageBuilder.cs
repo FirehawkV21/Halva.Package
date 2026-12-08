@@ -166,7 +166,18 @@ public sealed class PackageBuilder(string destinationLocation, string password =
         byte[]? zstdDict = GenerateZstdDictionary();
         if (zstdDict is not null)
         {
-            File.WriteAllBytes(output, zstdDict);
+            if (!string.IsNullOrWhiteSpace(Password))
+            {
+                using (FileStream fs = File.Create(output))
+                using (CryptoStream cryptoStream = new(fs, PackageUtilities.GetEncryptionKey(Password, IvKey).CreateEncryptor(), CryptoStreamMode.Write))
+                {
+                    cryptoStream.Write(zstdDict, 0, zstdDict.Length);
+                }
+            }
+            else
+            {
+                File.WriteAllBytes(output, zstdDict);
+            }
             return ZstandardDictionary.Create(zstdDict, SetQualityLevel(compressionLevel));
         }
         else return null;
@@ -177,13 +188,25 @@ public sealed class PackageBuilder(string destinationLocation, string password =
         byte[]? zstdDict = await GenerateZstdDictionaryAsync(abortToken);
         if (zstdDict is not null)
         {
-            await File.WriteAllBytesAsync(output, zstdDict, abortToken);
+            if (!string.IsNullOrWhiteSpace(Password))
+            {
+                await using (FileStream fs = File.Create(output))
+                await using (CryptoStream cryptoStream = new(fs, PackageUtilities.GetEncryptionKey(Password, IvKey).CreateEncryptor(), CryptoStreamMode.Write))
+                {
+                    await cryptoStream.WriteAsync(zstdDict.AsMemory(0, zstdDict.Length), abortToken);
+                }
+            }
+            else
+            {
+                await File.WriteAllBytesAsync(output, zstdDict, abortToken);
+
+            }
             return ZstandardDictionary.Create(zstdDict, SetQualityLevel(compressionLevel));
         }
         else return null;
     }
 
-    int SetQualityLevel(CompressionLevel compressionLevel) => compressionLevel switch
+    static int SetQualityLevel(CompressionLevel compressionLevel) => compressionLevel switch
     {
         CompressionLevel.Fastest => 1,
         CompressionLevel.Optimal => 3,

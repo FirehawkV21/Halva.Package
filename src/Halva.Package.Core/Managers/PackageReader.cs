@@ -21,14 +21,28 @@ public sealed class PackageReader(string packageLocation, string password = "", 
     /// <param name="destinationPath">The destination of the file.</param>
     public void ExtractFile(string fileName, string destinationPath)
     {
+        bool isDictionaryAvailable = CheckDictionary();
         string normalizedDestinationPath = Path.GetFullPath(destinationPath);
         using (FileStream fs = new(PackageLocation, FileMode.Open, FileAccess.Read, FileShare.Read, DefaultBufferSize, FileOptions.SequentialScan))
         {
-            if (!string.IsNullOrEmpty(Password) && !string.IsNullOrWhiteSpace(Password))
+            if (isDictionaryAvailable)
             {
-                using (CryptoStream cryptoStream = new(fs, PackageUtilities.GetEncryptionKey(Password, IvKey).CreateDecryptor(), CryptoStreamMode.Read))
+                if (!string.IsNullOrEmpty(Password) && !string.IsNullOrWhiteSpace(Password))
                 {
-                    using (ZstandardStream decompressionStream = new(cryptoStream, CompressionMode.Decompress))
+                    using (CryptoStream cryptoStream = new(fs, PackageUtilities.GetEncryptionKey(Password, IvKey).CreateDecryptor(), CryptoStreamMode.Read))
+                    {
+                        using (ZstandardStream decompressionStream = new(cryptoStream, CompressionMode.Decompress, dictionary: _dictionary))
+                        {
+                            using (TarReader tarReader = new(decompressionStream))
+                            {
+                                ExtractFileWorkload(fileName, normalizedDestinationPath, tarReader);
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    using (ZstandardStream decompressionStream = new(fs, CompressionMode.Decompress, dictionary: _dictionary))
                     {
                         using (TarReader tarReader = new(decompressionStream))
                         {
@@ -39,11 +53,27 @@ public sealed class PackageReader(string packageLocation, string password = "", 
             }
             else
             {
-                using (ZstandardStream decompressionStream = new(fs, CompressionMode.Decompress))
+                if (!string.IsNullOrEmpty(Password) && !string.IsNullOrWhiteSpace(Password))
                 {
-                    using (TarReader tarReader = new(decompressionStream))
+                    using (CryptoStream cryptoStream = new(fs, PackageUtilities.GetEncryptionKey(Password, IvKey).CreateDecryptor(), CryptoStreamMode.Read))
                     {
-                        ExtractFileWorkload(fileName, normalizedDestinationPath, tarReader);
+                        using (ZstandardStream decompressionStream = new(cryptoStream, CompressionMode.Decompress))
+                        {
+                            using (TarReader tarReader = new(decompressionStream))
+                            {
+                                ExtractFileWorkload(fileName, normalizedDestinationPath, tarReader);
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    using (ZstandardStream decompressionStream = new(fs, CompressionMode.Decompress))
+                    {
+                        using (TarReader tarReader = new(decompressionStream))
+                        {
+                            ExtractFileWorkload(fileName, normalizedDestinationPath, tarReader);
+                        }
                     }
                 }
             }
@@ -56,8 +86,25 @@ public sealed class PackageReader(string packageLocation, string password = "", 
         {
             throw new FileNotFoundException($"The dictionary file '{dictFilePath}' does not exist.");
         }
-        byte[] dictBytes = File.ReadAllBytes(dictFilePath);
-        return ZstandardDictionary.Create(dictBytes);
+        if (!string.IsNullOrWhiteSpace(Password))
+        {
+            using (FileStream fs = new(dictFilePath, FileMode.Open, FileAccess.Read, FileShare.Read, DefaultBufferSize, FileOptions.SequentialScan))
+            {
+                using (CryptoStream cryptoStream = new(fs, PackageUtilities.GetEncryptionKey(Password, IvKey).CreateDecryptor(), CryptoStreamMode.Read))
+                {
+                    using (MemoryStream ms = new())
+                    {
+                        cryptoStream.CopyTo(ms);
+                        return ZstandardDictionary.Create(ms.ToArray());
+                    }
+                }
+            }
+        }
+        else
+        {
+            byte[] dictBytes = File.ReadAllBytes(dictFilePath);
+            return ZstandardDictionary.Create(dictBytes);
+        }
     }
 
     private async Task<ZstandardDictionary> LoadDictionaryAsync(string dictFilePath, CancellationToken abortToken = default)
@@ -66,8 +113,25 @@ public sealed class PackageReader(string packageLocation, string password = "", 
         {
             throw new FileNotFoundException($"The dictionary file '{dictFilePath}' does not exist.");
         }
-        byte[] dictBytes = await File.ReadAllBytesAsync(dictFilePath, abortToken);
-        return ZstandardDictionary.Create(dictBytes);
+        if (!string.IsNullOrWhiteSpace(Password))
+        {
+            using (FileStream fs = new(dictFilePath, FileMode.Open, FileAccess.Read, FileShare.Read, DefaultBufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan))
+            {
+                using (CryptoStream cryptoStream = new(fs, PackageUtilities.GetEncryptionKey(Password, IvKey).CreateDecryptor(), CryptoStreamMode.Read))
+                {
+                    using (MemoryStream ms = new())
+                    {
+                        await cryptoStream.CopyToAsync(ms, abortToken);
+                        return ZstandardDictionary.Create(ms.ToArray());
+                    }
+                }
+            }
+        }
+        else
+        {
+            byte[] dictBytes = await File.ReadAllBytesAsync(dictFilePath, abortToken);
+            return ZstandardDictionary.Create(dictBytes);
+        }
     }
 
     private bool CheckDictionary()
