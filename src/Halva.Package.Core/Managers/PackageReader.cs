@@ -30,7 +30,7 @@ public sealed class PackageReader(string packageLocation, string password = "", 
                     {
                         using (TarReader tarReader = new(decompressionStream))
                         {
-                            PackageReader.ExtractFileWorkload(fileName, normalizedDestinationPath, tarReader);
+                            ExtractFileWorkload(fileName, normalizedDestinationPath, tarReader);
                         }
                     }
                 }
@@ -41,7 +41,7 @@ public sealed class PackageReader(string packageLocation, string password = "", 
                 {
                     using (TarReader tarReader = new(decompressionStream))
                     {
-                        PackageReader.ExtractFileWorkload(fileName, normalizedDestinationPath, tarReader);
+                        ExtractFileWorkload(fileName, normalizedDestinationPath, tarReader);
                     }
                 }
             }
@@ -146,7 +146,7 @@ public sealed class PackageReader(string packageLocation, string password = "", 
                     {
                         using (TarReader tarReader = new(decompressionStream))
                         {
-                            await PackageReader.ExtractFileWorkloadAsync(fileName, normalizedDestinationPath, tarReader, abortToken);
+                            await ExtractFileWorkloadAsync(fileName, normalizedDestinationPath, tarReader, abortToken);
                         }
                     }
                 }
@@ -157,7 +157,7 @@ public sealed class PackageReader(string packageLocation, string password = "", 
                 {
                     using (TarReader tarReader = new(decompressionStream))
                     {
-                        await PackageReader.ExtractFileWorkloadAsync(fileName, normalizedDestinationPath, tarReader, abortToken);
+                        await ExtractFileWorkloadAsync(fileName, normalizedDestinationPath, tarReader, abortToken);
                     }
                 }
             }
@@ -200,7 +200,7 @@ public sealed class PackageReader(string packageLocation, string password = "", 
                     {
                         using (TarReader tarReader = new(decompressionStream))
                         {
-                            PackageReader.UpdateWorkload(in tarReader, in normalizedTargetFolder);
+                            UpdateWorkload(in tarReader, in normalizedTargetFolder);
                         }
                     }
                 }
@@ -210,7 +210,7 @@ public sealed class PackageReader(string packageLocation, string password = "", 
                 {
                     using (TarReader tarReader = new(decompressionStream))
                     {
-                        PackageReader.UpdateWorkload(in tarReader, in normalizedTargetFolder);
+                        UpdateWorkload(in tarReader, in normalizedTargetFolder);
                     }
                 }
 #else
@@ -302,7 +302,7 @@ public sealed class PackageReader(string packageLocation, string password = "", 
                     {
                         using (TarReader tarReader = new(decompressionStream))
                         {
-                            PackageReader.FastUpdateWorkload(in tarReader, in normalizedTargetFolder);
+                            FastUpdateWorkload(in tarReader, in normalizedTargetFolder);
                         }
                     }
                 }
@@ -312,7 +312,7 @@ public sealed class PackageReader(string packageLocation, string password = "", 
                 {
                     using (TarReader tarReader = new(decompressionStream))
                     {
-                        PackageReader.FastUpdateWorkload(in tarReader, in normalizedTargetFolder);
+                        FastUpdateWorkload(in tarReader, in normalizedTargetFolder);
                     }
                 }
         }
@@ -365,7 +365,7 @@ public sealed class PackageReader(string packageLocation, string password = "", 
                     {
                         using (TarReader tarReader = new(decompressionStream))
                         {
-                            await PackageReader.UpdateWorkloadAsync(tarReader, normalizedTargetFolder, abortToken);
+                            await UpdateWorkloadAsync(tarReader, normalizedTargetFolder, abortToken);
                         }
                     }
                 }
@@ -377,7 +377,7 @@ public sealed class PackageReader(string packageLocation, string password = "", 
                 {
                     using (TarReader tarReader = new(decompressionStream))
                     {
-                        await PackageReader.UpdateWorkloadAsync(tarReader, normalizedTargetFolder, abortToken);
+                        await UpdateWorkloadAsync(tarReader, normalizedTargetFolder, abortToken);
                     }
                 }
             }
@@ -443,7 +443,7 @@ public sealed class PackageReader(string packageLocation, string password = "", 
                     {
                         using (TarReader tarReader = new(decompressionStream))
                         {
-                            await PackageReader.FastUpdateWorkloadAsync(tarReader, normalizedTargetFolder, abortToken);
+                            await FastUpdateWorkloadAsync(tarReader, normalizedTargetFolder, abortToken);
                         }
                     }
                 }
@@ -452,7 +452,7 @@ public sealed class PackageReader(string packageLocation, string password = "", 
                 {
                     using (TarReader tarReader = new(decompressionStream))
                     {
-                        await PackageReader.FastUpdateWorkloadAsync(tarReader, normalizedTargetFolder, abortToken);
+                        await FastUpdateWorkloadAsync(tarReader, normalizedTargetFolder, abortToken);
                     }
                 }
     }
